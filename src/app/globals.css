@@ -1,0 +1,629 @@
+@import "tailwindcss";
+
+
+/* Space Grotesk: display / headings */
+@font-face {
+  font-family: "Space Grotesk";
+  font-style: normal;
+  font-weight: 500;
+  font-display: swap;
+  src: url("/fonts/space-grotesk-v22-latin-500.woff2") format("woff2");
+}
+@font-face {
+  font-family: "Space Grotesk";
+  font-style: normal;
+  font-weight: 600;
+  font-display: swap;
+  src: url("/fonts/space-grotesk-v22-latin-600.woff2") format("woff2");
+}
+@font-face {
+  font-family: "Space Grotesk";
+  font-style: normal;
+  font-weight: 700;
+  font-display: swap;
+  src: url("/fonts/space-grotesk-v22-latin-700.woff2") format("woff2");
+}
+
+/* Inter: UI / body */
+@font-face {
+  font-family: "Inter";
+  font-style: normal;
+  font-weight: 400;
+  font-display: swap;
+  src: url("/fonts/inter-v20-latin-regular.woff2") format("woff2");
+}
+@font-face {
+  font-family: "Inter";
+  font-style: normal;
+  font-weight: 500;
+  font-display: swap;
+  src: url("/fonts/inter-v20-latin-500.woff2") format("woff2");
+}
+@font-face {
+  font-family: "Inter";
+  font-style: normal;
+  font-weight: 600;
+  font-display: swap;
+  src: url("/fonts/inter-v20-latin-600.woff2") format("woff2");
+}
+
+/* JetBrains Mono: every number */
+@font-face {
+  font-family: "JetBrains Mono";
+  font-style: normal;
+  font-weight: 400;
+  font-display: swap;
+  src: url("/fonts/jetbrains-mono-v24-latin-regular.woff2") format("woff2");
+}
+@font-face {
+  font-family: "JetBrains Mono";
+  font-style: normal;
+  font-weight: 500;
+  font-display: swap;
+  src: url("/fonts/jetbrains-mono-v24-latin-500.woff2") format("woff2");
+}
+
+/* -------------------------------------------------------------------------
+   2. Color tokens
+   Light values on :root. Dark applies when <html> has class "dark", or
+   follows the OS setting unless <html> has class "light" (explicit choice).
+   ------------------------------------------------------------------------- */
+
+:root {
+  color-scheme: light;
+
+  --bg: #f4f5f2;
+  --surface: #ffffff;
+  --raised: #f0f1ee;
+  --line: #e1e3de;
+  --text: #111317;
+  --muted: #545b65;
+  --faint: #6b727c;
+
+  --accent: #d4ff4f; /* fill only */
+  --accent-ink: #4a6b00; /* accent as text / icon / outline */
+  --on-accent: #111317; /* text on lime fills */
+
+  --gain: #0b7a52;
+  --loss: #c2410c;
+  --warn: #7a4f00;
+  --info: #1d5fb8;
+
+  --warn-bg: #fff4d6;
+  --bad-bg: #fdebe4;
+  --info-bg: #e6f0fc;
+  --buy-bg: #e3f4ec;
+  --sell-bg: #fce9e1;
+
+  /* Allocation palette (categorical, same in both themes) */
+  --alloc-1: #d4ff4f;
+  --alloc-2: #6ea8fe;
+  --alloc-3: #ff9f43;
+  --alloc-4: #c792ea;
+  --alloc-5: #5eead4;
+  --alloc-6: #f472b6;
+  --alloc-cash: var(--faint);
+
+  /* Chart area fill = line color at 8% */
+  --chart-fill-opacity: 0.08;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root:not(.light) {
+    color-scheme: dark;
+    --bg: #0d0f12;
+    --surface: #15181d;
+    --raised: #1d2128;
+    --line: #272c34;
+    --text: #eceef1;
+    --muted: #a3abb6;
+    --faint: #8a929d;
+
+    --accent: #d4ff4f;
+    --accent-ink: #d4ff4f;
+    --on-accent: #0d0f12;
+
+    --gain: #3dd68c;
+    --loss: #ff8a65;
+    --warn: #ffc24b;
+    --info: #8cc4ff;
+
+    --warn-bg: #2a2310;
+    --bad-bg: #2e1611;
+    --info-bg: #132033;
+    --buy-bg: #132a20;
+    --sell-bg: #2e1a13;
+  }
+}
+
+:root.dark {
+  color-scheme: dark;
+
+  --bg: #0d0f12;
+  --surface: #15181d;
+  --raised: #1d2128;
+  --line: #272c34;
+  --text: #eceef1;
+  --muted: #a3abb6;
+  --faint: #8a929d;
+
+  --accent: #d4ff4f;
+  --accent-ink: #d4ff4f;
+  --on-accent: #0d0f12;
+
+  --gain: #3dd68c;
+  --loss: #ff8a65;
+  --warn: #ffc24b;
+  --info: #8cc4ff;
+
+  --warn-bg: #2a2310;
+  --bad-bg: #2e1611;
+  --info-bg: #132033;
+  --buy-bg: #132a20;
+  --sell-bg: #2e1a13;
+}
+
+/* `dark:` variant matches the same rules as the tokens above */
+@custom-variant dark {
+  &:where(.dark, .dark *) {
+    @slot;
+  }
+  @media (prefers-color-scheme: dark) {
+    &:where(:root:not(.light), :root:not(.light) *) {
+      @slot;
+    }
+  }
+}
+
+/* -------------------------------------------------------------------------
+   3. Tailwind theme: exposes the tokens as utilities
+   e.g. bg-surface, text-muted, border-line, text-gain, bg-accent,
+        font-display, font-mono, text-body, rounded-card, max-w-content
+   ------------------------------------------------------------------------- */
+
+@theme inline {
+  /* Colors */
+  --color-bg: var(--bg);
+  --color-surface: var(--surface);
+  --color-raised: var(--raised);
+  --color-line: var(--line);
+  --color-text: var(--text);
+  --color-muted: var(--muted);
+  --color-faint: var(--faint);
+  --color-accent: var(--accent);
+  --color-accent-ink: var(--accent-ink);
+  --color-on-accent: var(--on-accent);
+  --color-gain: var(--gain);
+  --color-loss: var(--loss);
+  --color-warn: var(--warn);
+  --color-info: var(--info);
+  --color-warn-bg: var(--warn-bg);
+  --color-bad-bg: var(--bad-bg);
+  --color-info-bg: var(--info-bg);
+  --color-buy-bg: var(--buy-bg);
+  --color-sell-bg: var(--sell-bg);
+  --color-alloc-1: var(--alloc-1);
+  --color-alloc-2: var(--alloc-2);
+  --color-alloc-3: var(--alloc-3);
+  --color-alloc-4: var(--alloc-4);
+  --color-alloc-5: var(--alloc-5);
+  --color-alloc-6: var(--alloc-6);
+  --color-alloc-cash: var(--alloc-cash);
+
+  /* Font families */
+  --font-sans: "Inter", system-ui, sans-serif;
+  --font-display: "Space Grotesk", "Inter", sans-serif;
+  --font-mono: "JetBrains Mono", ui-monospace, monospace;
+}
+
+@theme {
+  /* Type scale (DESIGN.md §4.1). Use with text-*, pair with font-* */
+  --text-micro: 11px; /* cached 14:02, axis labels, chip counts, badges */
+  --text-micro--line-height: 1.35;
+  --text-caption: 12px; /* labels, table headers, tags, f6ooters */
+  --text-caption--line-height: 1.4;
+  --text-small: 13px; /* secondary text, form help */
+  --text-small--line-height: 1.45;
+  --text-body: 14px; /* base body, table cells, buttons */
+  --text-body--line-height: 1.45;
+  --text-lead: 16px; /* 24h change beside hero price; mobile inputs */
+  --text-lead--line-height: 1.4;
+  --text-card-title: 17px; /* card / section headings */
+  --text-card-title--line-height: 1.3;
+  --text-heading: 18px; /* empty-state titles, large inputs */
+  --text-heading--line-height: 1.3;
+  --text-wordmark: 20px;
+  --text-wordmark--line-height: 1;
+  --text-wordmark--letter-spacing: -0.02em;
+  --text-stat: 22px; /* market summary stats */
+  --text-stat--line-height: 1.2;
+  --text-kpi: 26px; /* KPI values, converter result; mobile page title */
+  --text-kpi--line-height: 1.15;
+  --text-coin-title: 30px; /* coin name on detail page */
+  --text-coin-title--line-height: 1.15;
+  --text-coin-title--letter-spacing: -0.02em;
+  --text-title: 32px; /* page title; mobile hero price */
+  --text-title--line-height: 1.1;
+  --text-title--letter-spacing: -0.02em;
+  --text-hero: 34px; /* coin detail hero price */
+  --text-hero--line-height: 1.1;
+
+  /* Letter spacing */
+  --tracking-tight-display: -0.02em;
+  --tracking-badge: 0.04em;
+  --tracking-caption: 0.06em;
+
+  /* Radii (DESIGN.md §5.3) */
+  --radius-card: 14px;
+  --radius-box: 10px; /* segmented track, summary boxes, toasts */
+  --radius-control: 9px; /* buttons, inputs */
+  --radius-icon: 8px; /* logo mark, nav links, icon buttons, tooltip */
+  --radius-segment: 7px;
+  --radius-badge: 6px; /* skeletons, BUY/SELL badges */
+  --radius-sheet: 20px; /* mobile bottom sheet top corners */
+
+  /* Layout */
+  --container-content: 1360px; /* max-w-content */
+  --container-rail: 320px;
+  --container-rail-sm: 300px;
+
+  /* Motion */
+  --ease-out-soft: cubic-bezier(0.2, 0.8, 0.2, 1);
+  --animate-sheet-up: sheet-up 240ms var(--ease-out-soft);
+  --animate-fade-in: fade-in 160ms ease-out;
+  --animate-toast-in: toast-in 200ms var(--ease-out-soft);
+  --animate-skeleton: skeleton 1.4s ease-in-out infinite;
+
+  @keyframes sheet-up {
+    from {
+      transform: translateY(100%);
+    }
+    to {
+      transform: translateY(0);
+    }
+  }
+  @keyframes fade-in {
+    from {
+      opacity: 0;
+    }
+    to {
+      opacity: 1;
+    }
+  }
+  @keyframes toast-in {
+    from {
+      opacity: 0;
+      transform: translateY(8px);
+    }
+    to {
+      opacity: 1;
+      transform: translateY(0);
+    }
+  }
+  @keyframes skeleton {
+    0%,
+    100% {
+      opacity: 1;
+    }
+    50% {
+      opacity: 0.5;
+    }
+  }
+}
+
+/* -------------------------------------------------------------------------
+   4. Base styles
+   ------------------------------------------------------------------------- */
+
+@layer base {
+  *,
+  ::before,
+  ::after {
+    border-color: var(--line);
+  }
+
+  html {
+    -webkit-text-size-adjust: 100%;
+    text-size-adjust: 100%;
+  }
+
+  body {
+    background: var(--bg);
+    color: var(--text);
+    font-family: var(--font-sans);
+    font-size: 14px;
+    line-height: 1.45;
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+  }
+
+  h1,
+  h2,
+  h3,
+  h4 {
+    font-family: var(--font-display);
+    font-weight: 600;
+    letter-spacing: -0.02em;
+    text-wrap: balance;
+  }
+
+  /* Focus ring: 2px accent-ink, 2px offset, keyboard only */
+  :focus-visible {
+    outline: 2px solid var(--accent-ink);
+    outline-offset: 2px;
+  }
+
+  ::selection {
+    background: var(--accent);
+    color: var(--on-accent);
+  }
+
+  button:not(:disabled),
+  [role="button"]:not([aria-disabled="true"]) {
+    cursor: pointer;
+  }
+
+  button:disabled {
+    cursor: not-allowed;
+  }
+
+  /* Numeric inputs: Mono + tabular digits, no spinners */
+  input[inputmode="decimal"],
+  input[type="number"] {
+    font-family: var(--font-mono);
+    font-variant-numeric: tabular-nums;
+  }
+  input[type="number"]::-webkit-inner-spin-button,
+  input[type="number"]::-webkit-outer-spin-button {
+    -webkit-appearance: none;
+    margin: 0;
+  }
+  input[type="number"] {
+    -moz-appearance: textfield;
+    appearance: textfield;
+  }
+
+  /* Phones: 16px inputs so iOS Safari doesn't zoom on focus (DESIGN.md §8.2) */
+  @media (max-width: 639px) {
+    input,
+    select,
+    textarea {
+      font-size: max(16px, 1em);
+    }
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    *,
+    ::before,
+    ::after {
+      animation-duration: 0.01ms !important;
+      animation-iteration-count: 1 !important;
+      transition-duration: 0.01ms !important;
+      scroll-behavior: auto !important;
+    }
+  }
+}
+
+/* -------------------------------------------------------------------------
+   5. Custom utilities
+   ------------------------------------------------------------------------- */
+
+/* Every price, %, cap, quantity, date: Mono with aligned digits */
+@utility num {
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+}
+
+/* Small uppercase section caption (States board) */
+@utility caption {
+  font-size: 12px;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: var(--muted);
+}
+
+/* Horizontal chip scroller without a visible scrollbar */
+@utility no-scrollbar {
+  scrollbar-width: none;
+  &::-webkit-scrollbar {
+    display: none;
+  }
+}
+
+/* Room for the iPhone home indicator under the tab bar / sticky bars.
+   Needs `viewportFit: "cover"` in the root layout's viewport export. */
+@utility pb-safe {
+  padding-bottom: max(22px, env(safe-area-inset-bottom));
+}
+
+/* Chart area fill: line color at 8% */
+@utility chart-fill {
+  fill-opacity: var(--chart-fill-opacity);
+}
+
+/* -------------------------------------------------------------------------
+   6. Component classes (DESIGN.md §6). Shared by every screen.
+   They live in the components layer, so any utility class on the same
+   element (h-8.5, text-left, px-2…) overrides them.
+   ------------------------------------------------------------------------- */
+
+@layer components {
+  /* Card: surface, 1px line border, 14px radius, no shadow */
+  .card {
+    background: var(--surface);
+    border: 1px solid var(--line);
+    border-radius: var(--radius-card);
+  }
+
+  /* Default button: 40px, surface with line border; hover darkens the border */
+  .btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+    height: 40px;
+    padding: 0 14px;
+    border: 1px solid var(--line);
+    border-radius: var(--radius-control);
+    background: var(--surface);
+    color: var(--text);
+    font-weight: 500;
+    white-space: nowrap;
+    text-decoration: none;
+    transition: border-color 120ms;
+    &:hover {
+      border-color: var(--faint);
+    }
+    &:disabled {
+      opacity: 0.45;
+    }
+  }
+
+  /* Primary: lime fill, on-accent text */
+  .btn-primary {
+    background: var(--accent);
+    color: var(--on-accent);
+    border-color: transparent;
+    font-weight: 600;
+    &:hover {
+      border-color: transparent;
+    }
+  }
+
+  .btn-ghost {
+    background: transparent;
+  }
+
+  /* Segmented control: bg track, 3px padding; active segment raised + ring */
+  .seg {
+    display: inline-flex;
+    gap: 2px;
+    padding: 3px;
+    border: 1px solid var(--line);
+    border-radius: var(--radius-box);
+    background: var(--bg);
+  }
+
+  .seg-btn {
+    height: 34px;
+    padding: 0 12px;
+    border-radius: var(--radius-segment);
+    color: var(--muted);
+    font-weight: 500;
+    white-space: nowrap;
+    &:hover {
+      color: var(--text);
+    }
+    &[aria-pressed="true"] {
+      background: var(--raised);
+      color: var(--text);
+      box-shadow: inset 0 0 0 1px var(--line);
+    }
+  }
+
+  /* Category chip: 34px pill; active = inverted */
+  .chip {
+    display: inline-flex;
+    flex: none;
+    align-items: center;
+    gap: 6px;
+    height: 34px;
+    padding: 0 14px;
+    border: 1px solid var(--line);
+    border-radius: 999px;
+    color: var(--muted);
+    font-weight: 500;
+    white-space: nowrap;
+    &:hover {
+      color: var(--text);
+    }
+    &[aria-pressed="true"] {
+      background: var(--text);
+      border-color: var(--text);
+      color: var(--bg);
+    }
+  }
+
+  /* Tag: 22px pill, muted 12px text */
+  .tag {
+    display: inline-flex;
+    align-items: center;
+    height: 22px;
+    padding: 0 8px;
+    border: 1px solid var(--line);
+    border-radius: 999px;
+    color: var(--muted);
+    font-size: 12px;
+    white-space: nowrap;
+  }
+
+  /* Text input / select: bg fill, line border, 9px radius */
+  .field {
+    width: 100%;
+    height: 42px;
+    padding: 0 12px;
+    border: 1px solid var(--line);
+    border-radius: var(--radius-control);
+    background: var(--bg);
+    color: var(--text);
+  }
+
+  /* Form / tile label: 12px muted 500 */
+  .label {
+    font-size: 12px;
+    font-weight: 500;
+    color: var(--muted);
+  }
+
+  /* Data table (Markets, Holdings, Ledger) */
+  .data-table {
+    width: 100%;
+    border-collapse: collapse;
+    & th {
+      height: 44px;
+      padding: 0 16px;
+      border-bottom: 1px solid var(--line);
+      color: var(--muted);
+      font-size: 12px;
+      font-weight: 500;
+      text-align: right;
+      white-space: nowrap;
+    }
+    & td {
+      height: 58px;
+      padding: 0 16px;
+      border-bottom: 1px solid var(--line);
+      text-align: right;
+      white-space: nowrap;
+    }
+    & tbody tr:last-child td {
+      border-bottom: 0;
+    }
+    & tbody tr:hover td {
+      background: var(--raised);
+    }
+  }
+
+  /* Mobile bottom sheet (native <dialog>) */
+  .sheet {
+    position: fixed;
+    inset: auto 0 0 0;
+    width: 100%;
+    max-width: 100%;
+    max-height: 92dvh;
+    margin: 0;
+    padding: 8px 16px max(28px, env(safe-area-inset-bottom));
+    border: 0;
+    border-radius: var(--radius-sheet) var(--radius-sheet) 0 0;
+    background: var(--surface);
+    color: var(--text);
+    overflow-y: auto;
+    &[open] {
+      animation: var(--animate-sheet-up);
+    }
+    &::backdrop {
+      background: rgb(0 0 0 / 0.55);
+    }
+  }
+}

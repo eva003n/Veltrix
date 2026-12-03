@@ -185,6 +185,9 @@ importers:
 
   .:
     dependencies:
+      '@coingecko/coingecko-typescript':
+        specifier: ^9.1.0
+        version: 9.1.0
       '@types/node':
         specifier: ^26.6.11
         version: 26.6.11
@@ -301,6 +304,9 @@ packages:
   '@babel/types@7.29.15':
     resolution: {integrity: sha512-/XKpKDakL//LZ66bq1XsZOswuqeI5MZqPLDu18o3XdkU1fNJ7bdPtzgnc4ZNS+bBGHV0FJG8jjb8SwcC3nNVQQ==}
     engines: {node: '>=6.9.0'}
+
+  '@coingecko/coingecko-typescript@9.1.0':
+    resolution: {integrity: sha512-Mqm4NLxDZnAR0vxAKyqaAMu7eAYDAnl5uDJD06Ypn5xsKJFgHz2MyoRj8m5G9uv35LLbYPDhD/0BfMgclQsAYQ==}
 
   '@emnapi/runtime@1.11.3':
     resolution: {integrity: sha512-Xz4Tpyki7XyrpbUK1jR1AhdAdaXyhhY4lZ3neLodmhpuWfy2PAQN5B46sAiU4liOXGLkHypn/qU+jvfWSCYYLA==}
@@ -2787,6 +2793,8 @@ snapshots:
     dependencies:
       '@babel/helper-string-parser': 7.29.15
       '@babel/helper-validator-identifier': 7.29.7
+
+  '@coingecko/coingecko-typescript@9.1.0': {}
 
   '@emnapi/runtime@1.11.3':
     dependencies:
