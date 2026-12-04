@@ -4,12 +4,14 @@ import Link from "next/link";
 import { useEffect, useMemo, useState } from "react";
 import { useSearchParams } from "next/navigation";
 import { ArrowDown, ArrowUp, Link2, Search } from "lucide-react";
-import { COINS, IS_SAMPLE_DATA, USD_PKR, getSparkline, type Category, type Coin } from "@/lib/market";
+import { MARKETS_LIMIT, isCoinId, type Category, type Coin } from "@/lib/market";
+import { useTopCoins } from "@/lib/queries";
 import { formatPct, formatShare, trendClass } from "@/lib/format";
 import { useMoney } from "@/lib/use-money";
 import { useCurrency } from "@/lib/currency";
 import { toggleId, useWatchlist } from "@/lib/watchlist";
-import { CoinBadge, Sparkline, StarButton, StatusPill } from "@/components/ui/bits";
+import { CoinBadge, Sparkline, StarButton } from "@/components/ui/bits";
+import { LiveStatus, LoadError, StaleBanner } from "@/components/ui/data-state";
 import ConverterCard from "./converter-card";
 import PortfolioSnapshot from "./portfolio-snapshot";
 
@@ -17,23 +19,28 @@ import PortfolioSnapshot from "./portfolio-snapshot";
    URL state (DESIGN.md §10). Only non-default values are written.
    ------------------------------------------------------------------------- */
 
-type SortKey = "mcap" | "price" | "change" | "volume";
+type SortKey = "mcap" | "price" | "change" | "volume" | "category";
 
 const SORTS: { key: SortKey; label: string; mobileLabel: string; field: keyof Coin }[] = [
   { key: "mcap", label: "Market cap", mobileLabel: "Market cap", field: "marketCap" },
   { key: "price", label: "Price", mobileLabel: "Price", field: "price" },
   { key: "change", label: "24h %", mobileLabel: "24h change", field: "change24h" },
   { key: "volume", label: "Volume", mobileLabel: "Volume", field: "volume24h" },
+  { key: "category", label: "Category", mobileLabel: "Category", field: "category" },
 ];
+
+/** Metrics start high → low; category starts A → Z */
+const firstDir = (key: SortKey) => (key === "category" ? "asc" : "desc");
 
 const CATEGORIES: { key: string; label: string; category?: Category }[] = [
   { key: "all", label: "All" },
-  { key: "watchlist", label: "★ Watchlist" },
+  { key: "watchlist", label: "Watchlist" },
   { key: "layer 1", label: "Layer 1", category: "Layer 1" },
   { key: "stablecoin", label: "Stablecoins", category: "Stablecoin" },
   { key: "exchange", label: "Exchange", category: "Exchange" },
   { key: "payments", label: "Payments", category: "Payments" },
   { key: "meme", label: "Meme", category: "Meme" },
+  { key: "other", label: "Other", category: "Other" },
 ];
 
 interface View {
@@ -54,7 +61,7 @@ function readView(params: URLSearchParams): View {
     cat: CATEGORIES.some((c) => c.key === cat) ? cat! : "all",
     sort: SORTS.some((s) => s.key === sort) ? (sort as SortKey) : "mcap",
     dir: params.get("dir") === "asc" ? "asc" : "desc",
-    watch: watch == null ? null : watch.split(",").filter((id) => COINS.some((c) => c.id === id)),
+    watch: watch == null ? null : watch.split(",").filter(isCoinId),
   };
 }
 
@@ -75,6 +82,8 @@ function viewQuery(v: View & { watch: string[] }, currency: string) {
 
 export default function MarketsView() {
   const params = useSearchParams();
+  const markets = useTopCoins();
+  const coins = useMemo(() => markets.data ?? [], [markets.data]);
   const view = readView(params);
   const { money, compact, currency } = useMoney();
   const [, setCurrency] = useCurrency();
@@ -104,7 +113,7 @@ export default function MarketsView() {
 
   function sortBy(key: SortKey) {
     // Same column again reverses; a new column starts high → low
-    update(key === view.sort ? { dir: view.dir === "desc" ? "asc" : "desc" } : { sort: key, dir: "desc" });
+    update(key === view.sort ? { dir: view.dir === "desc" ? "asc" : "desc" } : { sort: key, dir: firstDir(key) });
   }
 
   async function copyLink() {
@@ -120,32 +129,50 @@ export default function MarketsView() {
     const q = view.q.trim().toLowerCase();
     const cat = CATEGORIES.find((c) => c.key === view.cat);
     const field = SORTS.find((s) => s.key === view.sort)!.field;
-    return COINS.filter((c) => {
+    return coins.filter((c) => {
       if (view.cat === "watchlist" && !watch.includes(c.id)) return false;
       if (cat?.category && c.category !== cat.category) return false;
       if (!q) return true;
       return [c.name, c.symbol, c.category].some((f) => f.toLowerCase().includes(q));
     }).sort((a, b) => {
-      const d = (a[field] as number) - (b[field] as number);
+      const d =
+        view.sort === "category"
+          ? a.category.localeCompare(b.category)
+          : (a[field] as number) - (b[field] as number);
+      // Ties (same category) keep the biggest coins first
+      if (d === 0) return b.marketCap - a.marketCap;
       return view.dir === "desc" ? -d : d;
     });
-  }, [view.q, view.cat, view.sort, view.dir, watch]);
+  }, [coins, view.q, view.cat, view.sort, view.dir, watch]);
 
   const totals = useMemo(() => {
-    const cap = COINS.reduce((s, c) => s + c.marketCap, 0);
+    const cap = coins.reduce((s, c) => s + c.marketCap, 0);
     return {
       cap,
-      volume: COINS.reduce((s, c) => s + c.volume24h, 0),
-      btcShare: ((COINS.find((c) => c.symbol === "BTC")?.marketCap ?? 0) / cap) * 100,
-      gainers: COINS.filter((c) => c.change24h > 0.005).length,
-      losers: COINS.filter((c) => c.change24h < -0.005).length,
+      volume: coins.reduce((s, c) => s + c.volume24h, 0),
+      btcShare: cap ? ((coins.find((c) => c.id === "bitcoin")?.marketCap ?? 0) / cap) * 100 : 0,
+      gainers: coins.filter((c) => c.change24h > 0.005).length,
+      losers: coins.filter((c) => c.change24h < -0.005).length,
     };
-  }, []);
+  }, [coins]);
+  const loaded = markets.data != null;
 
   const sortLabel = SORTS.find((s) => s.key === view.sort)!.label.toLowerCase();
-  const dirWords = view.dir === "desc" ? "high to low" : "low to high";
+  const byName = view.sort === "category";
+  const dirWords = byName
+    ? view.dir === "desc" ? "Z to A" : "A to Z"
+    : view.dir === "desc" ? "high to low" : "low to high";
+  const dirShort = byName
+    ? view.dir === "desc" ? "Z → A" : "A → Z"
+    : view.dir === "desc" ? "High → low" : "Low → high";
   const DirIcon = view.dir === "desc" ? ArrowDown : ArrowUp;
   const watchEmpty = view.cat === "watchlist" && watch.length === 0;
+
+  const loadError = markets.error && (
+    <div className="p-4">
+      <LoadError error={markets.error} onRetry={() => markets.refetch()} />
+    </div>
+  );
 
   const empty = (
     <div className="flex flex-col items-center gap-2.5 px-6 py-12 text-center">
@@ -172,21 +199,25 @@ export default function MarketsView() {
             <h1 id="mk-h" className="m-0 text-kpi sm:text-title">
               Markets
             </h1>
-            <p className="m-0 mt-1 hidden text-muted sm:block">Top 10 cryptocurrencies by market cap</p>
+            <p className="m-0 mt-1 hidden text-muted sm:block">Top {MARKETS_LIMIT} cryptocurrencies by market cap</p>
           </div>
-          <StatusPill kind={IS_SAMPLE_DATA ? "info" : "live"}>
-            {IS_SAMPLE_DATA ? "Sample data · live API not connected" : "Live · updated 12s ago"}
-          </StatusPill>
+          <LiveStatus updatedAt={markets.dataUpdatedAt} error={markets.error} />
         </div>
+
+        <StaleBanner error={markets.error} updatedAt={markets.dataUpdatedAt} onRetry={() => markets.refetch()} />
 
         {/* Summary tiles: 2 on phones, 4 on wider screens */}
         <div className="grid grid-cols-2 gap-2 sm:grid-cols-[repeat(auto-fit,minmax(180px,1fr))] sm:gap-3">
-          <Tile label="Top-10 market cap">{compact(totals.cap)}</Tile>
-          <Tile label="24h volume">{compact(totals.volume)}</Tile>
-          <Tile label="BTC share of top 10" className="hidden sm:block">
+          <Tile label={`Top-${MARKETS_LIMIT} market cap`} loading={!loaded}>
+            {compact(totals.cap)}
+          </Tile>
+          <Tile label="24h volume" loading={!loaded}>
+            {compact(totals.volume)}
+          </Tile>
+          <Tile label={`BTC share of top ${MARKETS_LIMIT}`} className="hidden sm:block" loading={!loaded}>
             {formatShare(totals.btcShare)}
           </Tile>
-          <Tile label="Gainers / losers (24h)" className="hidden sm:block">
+          <Tile label="Gainers / losers (24h)" className="hidden sm:block" loading={!loaded}>
             <span className="text-gain">{totals.gainers}</span> <span className="text-faint">/</span>{" "}
             <span className="text-loss">{totals.losers}</span>
           </Tile>
@@ -222,7 +253,7 @@ export default function MarketsView() {
                     type="button"
                     className="seg-btn"
                     aria-pressed={view.sort === s.key}
-                    onClick={() => update({ sort: s.key, dir: "desc" })}
+                    onClick={() => update({ sort: s.key, dir: firstDir(s.key) })}
                   >
                     {s.label}
                   </button>
@@ -235,7 +266,7 @@ export default function MarketsView() {
                 onClick={() => update({ dir: view.dir === "desc" ? "asc" : "desc" })}
               >
                 <DirIcon size={16} strokeWidth={2} aria-hidden="true" />
-                {view.dir === "desc" ? "High → low" : "Low → high"}
+                {dirShort}
               </button>
             </div>
           </div>
@@ -248,10 +279,12 @@ export default function MarketsView() {
             {CATEGORIES.map((c) => {
               const count =
                 c.key === "all"
-                  ? COINS.length
+                  ? coins.length
                   : c.key === "watchlist"
                     ? watch.length
-                    : COINS.filter((x) => x.category === c.category).length;
+                    : coins.filter((x) => x.category === c.category).length;
+              // "Other" only appears when the live top list has such coins
+              if (c.key === "other" && count === 0 && view.cat !== "other") return null;
               return (
                 <button
                   key={c.key}
@@ -274,7 +307,10 @@ export default function MarketsView() {
               <select
                 className="h-10 min-w-0 flex-1 bg-transparent font-medium text-text"
                 value={view.sort}
-                onChange={(e) => update({ sort: e.target.value as SortKey, dir: "desc" })}
+                onChange={(e) => {
+                  const key = e.target.value as SortKey;
+                  update({ sort: key, dir: firstDir(key) });
+                }}
               >
                 {SORTS.map((s) => (
                   <option key={s.key} value={s.key}>
@@ -322,7 +358,7 @@ export default function MarketsView() {
                   </th>
                   <th className="w-11 pl-0 text-left">#</th>
                   <th className="text-left">Coin</th>
-                  {(["price", "change", "mcap", "volume"] as SortKey[]).map((key) => {
+                  {(["price", "change", "mcap", "volume"] as const).map((key) => {
                     const on = view.sort === key;
                     const label = { price: "Price", change: "24h", mcap: "Market cap", volume: "Volume 24h" }[key];
                     return (
@@ -368,7 +404,7 @@ export default function MarketsView() {
                     <td className="num">{compact(c.volume24h)}</td>
                     <td>
                       <Sparkline
-                        values={getSparkline(c)}
+                        values={c.sparkline}
                         trend={c.change24h}
                         label={`${c.name} 7-day trend, ${c.change24h >= 0 ? "rising" : "falling"}`}
                       />
@@ -383,7 +419,8 @@ export default function MarketsView() {
               </tbody>
             </table>
           </div>
-          {rows.length === 0 && empty}
+          {!loaded && (loadError || <SkeletonRows height="h-15.5" />)}
+          {loaded && rows.length === 0 && empty}
         </div>
 
         {/* Phone list */}
@@ -408,7 +445,7 @@ export default function MarketsView() {
                 </span>
                 <Sparkline
                   small
-                  values={getSparkline(c)}
+                  values={c.sparkline}
                   trend={c.change24h}
                   label={`${c.name} 7-day trend, ${c.change24h >= 0 ? "rising" : "falling"}`}
                 />
@@ -419,7 +456,8 @@ export default function MarketsView() {
               </Link>
             </div>
           ))}
-          {rows.length === 0 && empty}
+          {!loaded && (loadError || <SkeletonRows height="h-17" />)}
+          {loaded && rows.length === 0 && empty}
         </section>
         <p className="num m-0 text-micro break-all text-muted sm:hidden">/{query}</p>
       </section>
@@ -432,14 +470,41 @@ export default function MarketsView() {
   );
 }
 
-function Tile({ label, children, className = "" }: { label: string; children: React.ReactNode; className?: string }) {
+function Tile({
+  label,
+  children,
+  loading = false,
+  className = "",
+}: {
+  label: string;
+  children: React.ReactNode;
+  loading?: boolean;
+  className?: string;
+}) {
   return (
-    <div className={`card p-3 sm:p-4 ${className}`}>
+    <div className={`card p-3 sm:p-4 ${className}`} aria-busy={loading}>
       <div className="label">{label}</div>
-      <div className="num mt-0.5 text-card-title font-medium sm:mt-1.5 sm:text-stat">{children}</div>
+      <div className="num mt-0.5 text-card-title font-medium sm:mt-1.5 sm:text-stat">
+        {loading ? <span className="inline-block h-[1em] w-24 animate-skeleton rounded-badge bg-raised align-middle" /> : children}
+      </div>
+    </div>
+  );
+}
+
+/** First load: rows the same height as real ones (DESIGN.md §7.4) */
+function SkeletonRows({ height }: { height: string }) {
+  return (
+    <div aria-busy="true" aria-label="Loading live prices">
+      {Array.from({ length: 6 }, (_, i) => (
+        <div key={i} className={`flex ${height} items-center gap-3 border-b border-line px-4 last:border-0`}>
+          <span className="size-8.5 animate-skeleton rounded-full bg-raised" />
+          <span className="h-3 w-32 animate-skeleton rounded-badge bg-raised" />
+          <span className="ml-auto h-3 w-20 animate-skeleton rounded-badge bg-raised" />
+        </div>
+      ))}
     </div>
   );
 }
 
 /** Same footer note on every Markets view */
-export const MARKETS_FOOTER = `Market data: CoinGecko, CoinPaprika fallback · 1 USD = Rs ${USD_PKR.rate.toFixed(2)}`;
+export const MARKETS_FOOTER = "Market data and the USD/PKR rate: CoinGecko · prices refresh every minute";

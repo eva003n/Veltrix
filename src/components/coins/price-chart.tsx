@@ -1,20 +1,118 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useState } from "react";
 import { Area, AreaChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
-import { RANGES, getPriceHistory, type Coin, type Range } from "@/lib/market";
+import { RANGES, type Coin, type PricePoint, type Range } from "@/lib/market";
+import { clockTime, usePriceHistory } from "@/lib/queries";
 import { formatChartTime, formatPct, trendClass } from "@/lib/format";
 import { useMoney } from "@/lib/use-money";
 
 const RANGE_KEYS = Object.keys(RANGES) as Range[];
+
+const NO_POINTS: PricePoint[] = [];
 
 /** Price history card (DESIGN.md §7.2): range control, summary, area chart, source line. */
 export default function PriceChart({ coin }: { coin: Coin }) {
   const [range, setRange] = useState<Range>("7d");
   const [active, setActive] = useState<number | null>(null);
   const { money } = useMoney();
+  const history = usePriceHistory(coin.id, range);
+  const r = RANGES[range];
 
-  const data = useMemo(() => getPriceHistory(coin, range), [coin, range]);
+  function pick(key: Range) {
+    setRange(key);
+    setActive(null);
+  }
+
+  const data = history.data?.points ?? NO_POINTS;
+  return (
+    <section aria-labelledby="ch-h" className="card flex flex-col gap-4 p-4 sm:p-5">
+      {data.length >= 2 ? (
+        <Chart coin={coin} data={data} range={range} active={active} setActive={setActive} money={money} pick={pick} />
+      ) : (
+        <>
+          <Heading range={range} pick={pick}>
+            {history.error ? `Couldn’t load the ${r.label} chart` : `Loading ${r.name} of prices…`}
+          </Heading>
+          {history.error ? (
+            <div
+              role="alert"
+              className="flex h-55 flex-col items-center justify-center gap-3 rounded-box border border-dashed border-line px-4 text-center sm:h-80"
+            >
+              <p className="m-0 text-muted">
+                The {r.name} price history didn&apos;t load. {history.error.message}
+              </p>
+              <div className="flex flex-wrap justify-center gap-2">
+                <button type="button" className="btn" onClick={() => history.refetch()}>
+                  Try again
+                </button>
+                {range !== "7d" && (
+                  <button type="button" className="btn btn-ghost" onClick={() => pick("7d")}>
+                    Show 7D instead
+                  </button>
+                )}
+              </div>
+            </div>
+          ) : (
+            <div aria-busy="true" aria-label="Loading chart" className="h-55 animate-skeleton rounded-box bg-raised sm:h-80" />
+          )}
+        </>
+      )}
+
+      <div className="flex flex-wrap justify-between gap-2 border-t border-line pt-3 text-caption text-muted">
+        <span>
+          CoinGecko market_chart · {data.length || r.points} points, {r.interval} interval
+        </span>
+        {history.data && <span>Updated {clockTime(history.data.fetchedAt)}</span>}
+      </div>
+    </section>
+  );
+}
+
+/** Title + range control, shared by the chart and its loading/error states */
+function Heading({ range, pick, children }: { range: Range; pick: (r: Range) => void; children: React.ReactNode }) {
+  return (
+    <div className="flex flex-wrap items-center justify-between gap-3">
+      <div>
+        <h2 id="ch-h" className="m-0 text-[16px] sm:text-card-title">
+          Price history
+        </h2>
+        <div className="mt-0.5 text-small text-muted">{children}</div>
+      </div>
+      <div className="seg max-sm:flex max-sm:w-full" role="group" aria-label="Chart range">
+        {RANGE_KEYS.map((key) => (
+          <button
+            key={key}
+            type="button"
+            className="seg-btn max-sm:flex-1"
+            aria-pressed={range === key}
+            onClick={() => pick(key)}
+          >
+            {RANGES[key].label}
+          </button>
+        ))}
+      </div>
+    </div>
+  );
+}
+
+function Chart({
+  coin,
+  data,
+  range,
+  active,
+  setActive,
+  money,
+  pick,
+}: {
+  coin: Coin;
+  data: PricePoint[];
+  range: Range;
+  active: number | null;
+  setActive: (i: number | null) => void;
+  money: (usd: number) => string;
+  pick: (r: Range) => void;
+}) {
   const r = RANGES[range];
   const prices = data.map((d) => d.price);
   const low = Math.min(...prices);
@@ -28,34 +126,11 @@ export default function PriceChart({ coin }: { coin: Coin }) {
   const point = data[active ?? data.length - 1];
 
   return (
-    <section aria-labelledby="ch-h" className="card flex flex-col gap-4 p-4 sm:p-5">
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div>
-          <h2 id="ch-h" className="m-0 text-[16px] sm:text-card-title">
-            Price history
-          </h2>
-          <div className="mt-0.5 text-small text-muted">
-            <span className={`num ${trendClass(change)}`}>{formatPct(change)}</span> over {r.name} · low{" "}
-            <span className="num">{money(low)}</span> · high <span className="num">{money(high)}</span>
-          </div>
-        </div>
-        <div className="seg max-sm:flex max-sm:w-full" role="group" aria-label="Chart range">
-          {RANGE_KEYS.map((key) => (
-            <button
-              key={key}
-              type="button"
-              className="seg-btn max-sm:flex-1"
-              aria-pressed={range === key}
-              onClick={() => {
-                setRange(key);
-                setActive(null);
-              }}
-            >
-              {RANGES[key].label}
-            </button>
-          ))}
-        </div>
-      </div>
+    <>
+      <Heading range={range} pick={pick}>
+        <span className={`num ${trendClass(change)}`}>{formatPct(change)}</span> over {r.name} · low{" "}
+        <span className="num">{money(low)}</span> · high <span className="num">{money(high)}</span>
+      </Heading>
 
       {/* Live readout: the point under the pointer, else the latest */}
       <div role="status" className="flex items-baseline justify-between gap-3 text-small">
@@ -100,7 +175,8 @@ export default function PriceChart({ coin }: { coin: Coin }) {
               tick={{ fill: "var(--muted)", fontSize: 11, fontFamily: "var(--font-mono)" }}
               tickLine={false}
               axisLine={false}
-              tickCount={5}
+              // Evenly spaced across the visible range
+              ticks={[0, 1, 2, 3, 4].map((i) => low + ((high - low) * i) / 4)}
               width={84}
             />
             <Tooltip
@@ -131,13 +207,6 @@ export default function PriceChart({ coin }: { coin: Coin }) {
           </AreaChart>
         </ResponsiveContainer>
       </div>
-
-      <div className="flex flex-wrap justify-between gap-2 border-t border-line pt-3 text-caption text-muted">
-        <span>
-          Sample history · {r.points} points, {r.interval} interval
-        </span>
-        <span>Live CoinGecko market_chart data replaces this</span>
-      </div>
-    </section>
+    </>
   );
 }

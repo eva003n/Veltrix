@@ -5,6 +5,7 @@ import TabBar from "@/components/ui/tab-bar";
 import ConnectionBanner from "@/components/ui/connection-banner";
 import InlineScript from "@/components/ui/inline-script";
 import { themeScript } from "@/components/ui/theme-toggle";
+import Providers from "@/components/providers";
 
 export const metadata: Metadata = {
   title: {
@@ -37,11 +38,13 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
         <InlineScript html={themeScript} />
       </head>
       <body className="flex min-h-dvh flex-col">
-        <Header />
-        <ConnectionBanner />
-        {/* Bottom padding keeps content clear of the phone tab bar */}
-        <div className="flex flex-1 flex-col pb-20 sm:pb-0">{children}</div>
-        <TabBar />
+        <Providers>
+          <Header />
+          <ConnectionBanner />
+          {/* Bottom padding keeps content clear of the phone tab bar */}
+          <div className="flex flex-1 flex-col pb-20 sm:pb-0">{children}</div>
+          <TabBar />
+        </Providers>
       </body>
     </html>
   );

@@ -2,7 +2,7 @@
 
 import { useId, useState } from "react";
 import { ArrowDownUp } from "lucide-react";
-import { USD_PKR } from "@/lib/market";
+import { clockTime, useUsdPkr } from "@/lib/queries";
 import { parseAmount } from "@/lib/format";
 
 const QUICK = {
@@ -20,13 +20,16 @@ export default function ConverterCard() {
   const [fromUsd, setFromUsd] = useState(true);
   const [amount, setAmount] = useState("100");
 
+  const { data: fx, error, refetch } = useUsdPkr();
+  const rate = fx?.rate;
+
   const n = parseAmount(amount);
   const valid = Number.isFinite(n) && n >= 0;
-  const result = valid ? (fromUsd ? n * USD_PKR.rate : n / USD_PKR.rate) : NaN;
+  const result = valid && rate ? (fromUsd ? n * rate : n / rate) : NaN;
 
   function swap() {
     // Carry the result over so the numbers stay meaningful
-    setAmount(valid ? (Math.round(result * 100) / 100).toString() : fromUsd ? "28040" : "100");
+    setAmount(Number.isFinite(result) ? (Math.round(result * 100) / 100).toString() : fromUsd ? "28000" : "100");
     setFromUsd(!fromUsd);
   }
 
@@ -73,7 +76,7 @@ export default function ConverterCard() {
       <div className="flex flex-col gap-1.5">
         <span className="label">{fromUsd ? "Equals in PKR" : "Equals in USD"}</span>
         <output htmlFor={inputId} className="num text-kpi font-medium break-all">
-          {valid ? (fromUsd ? "Rs " : "$") + fmt(result) : "—"}
+          {Number.isFinite(result) ? (fromUsd ? "Rs " : "$") + fmt(result) : "—"}
         </output>
       </div>
       {!valid && (
@@ -82,11 +85,23 @@ export default function ConverterCard() {
         </p>
       )}
 
-      <p className="m-0 text-caption text-muted">
-        <span className="num">1 USD = Rs {USD_PKR.rate.toFixed(2)}</span> ·{" "}
-        <span className="num">Rs 1 = ${(1 / USD_PKR.rate).toFixed(6)}</span> · updated {USD_PKR.updatedAt}.
-        Third-party rate; may lag the interbank rate.
-      </p>
+      {fx ? (
+        <p className="m-0 text-caption text-muted">
+          <span className="num">1 USD = Rs {fx.rate.toFixed(2)}</span> ·{" "}
+          <span className="num">Rs 1 = ${(1 / fx.rate).toFixed(6)}</span> · CoinGecko rate, updated{" "}
+          {clockTime(fx.fetchedAt)}. May lag the interbank rate.
+          {error && " Couldn’t refresh it just now."}
+        </p>
+      ) : error ? (
+        <p className="m-0 text-caption text-loss">
+          Couldn&apos;t load the USD/PKR rate.{" "}
+          <button type="button" className="underline underline-offset-2" onClick={() => refetch()}>
+            Try again
+          </button>
+        </p>
+      ) : (
+        <p className="m-0 text-caption text-muted">Loading the USD/PKR rate…</p>
+      )}
     </section>
   );
 }

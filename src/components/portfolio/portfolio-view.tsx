@@ -2,8 +2,9 @@
 
 import { useState } from "react";
 import { Download, Ellipsis, Plus, Trash2 } from "lucide-react";
-import { START_CASH, getCoin } from "@/lib/market";
-import { computeBook, newestFirst, useLedger, type LedgerEntry } from "@/lib/portfolio";
+import { START_CASH } from "@/lib/market";
+import { computeBook, newestFirst, type LedgerEntry } from "@/lib/portfolio";
+import { useBook } from "@/lib/use-book";
 import { formatMoney, formatPct, formatQty, formatShare } from "@/lib/format";
 import { useMoney } from "@/lib/use-money";
 import { CoinBadge, SideBadge, WeightBar } from "@/components/ui/bits";
@@ -14,12 +15,12 @@ const PALETTE = ["bg-alloc-1", "bg-alloc-2", "bg-alloc-3", "bg-alloc-4", "bg-all
 
 /** Paper portfolio (DESIGN.md §7.3, mobile §8.3). */
 export default function PortfolioView() {
-  const [ledger, setLedger] = useLedger();
+  const { ledger, setLedger, book, coins } = useBook();
+  const getCoin = (id: string) => coins.map.get(id);
   const { money, signed } = useMoney();
   const [sheetOpen, setSheetOpen] = useState(false);
   const [deleteError, setDeleteError] = useState("");
 
-  const book = computeBook(ledger);
   const rows = newestFirst(ledger);
   const pnlClass = book.pnl >= 0 ? "text-gain" : "text-loss";
   const cashWeight = book.total > 0 ? (Math.max(book.cash, 0) / book.total) * 100 : 0;
@@ -27,7 +28,7 @@ export default function PortfolioView() {
   const alloc = [
     ...book.holdings.map((h, i) => ({
       key: h.coinId,
-      label: getCoin(h.coinId)!.symbol,
+      label: getCoin(h.coinId)?.symbol ?? h.coinId,
       weight: h.weight,
       color: PALETTE[i % PALETTE.length],
     })),
@@ -171,7 +172,13 @@ export default function PortfolioView() {
             <h2 id="hd-h" className="m-0 text-[16px] sm:text-card-title">
               Holdings
             </h2>
-            <span className="text-caption text-muted">Sample prices</span>
+            <span className="text-caption text-muted">
+              {book.missingPrices
+                ? coins.error
+                  ? "Live prices unavailable · valued at cost"
+                  : "Loading live prices…"
+                : "Live CoinGecko prices"}
+            </span>
           </div>
           {book.holdings.length === 0 ? (
             <p className="m-0 border-t border-line px-6 py-10 text-center text-muted">
@@ -195,7 +202,7 @@ export default function PortfolioView() {
                   </thead>
                   <tbody>
                     {book.holdings.map((h) => {
-                      const c = getCoin(h.coinId)!;
+                      const c = getCoin(h.coinId) ?? { name: h.coinId, symbol: h.coinId.toUpperCase() };
                       const cls = h.pnl >= 0 ? "text-gain" : "text-loss";
                       return (
                         <tr key={h.coinId}>
@@ -210,7 +217,7 @@ export default function PortfolioView() {
                           </td>
                           <td className="num">{formatQty(h.qty)}</td>
                           <td className="num">{money(h.avgEntry)}</td>
-                          <td className="num">{money(h.livePrice)}</td>
+                          <td className="num">{h.priced ? money(h.livePrice) : "—"}</td>
                           <td className="num">{money(h.value)}</td>
                           <td className="num">
                             <span className="inline-flex items-center gap-2.5">
@@ -230,7 +237,7 @@ export default function PortfolioView() {
               </div>
               <ul className="m-0 list-none p-0 sm:hidden">
                 {book.holdings.map((h) => {
-                  const c = getCoin(h.coinId)!;
+                  const c = getCoin(h.coinId) ?? { name: h.coinId, symbol: h.coinId.toUpperCase() };
                   return (
                     <li key={h.coinId} className="flex flex-col gap-2 border-t border-line px-4 py-3">
                       <div className="flex items-center gap-2.5">

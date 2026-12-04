@@ -1,17 +1,16 @@
 "use client";
 
 import Link from "next/link";
-import { getCoin, START_CASH } from "@/lib/market";
-import { computeBook, useLedger } from "@/lib/portfolio";
+import { START_CASH } from "@/lib/market";
+import { useBook } from "@/lib/use-book";
 import { formatPct, formatShare } from "@/lib/format";
 import { useMoney } from "@/lib/use-money";
 import { WeightBar } from "@/components/ui/bits";
 
 /** Markets rail card: total, unrealized P&L, top-3 weights. */
 export default function PortfolioSnapshot() {
-  const [ledger] = useLedger();
+  const { ledger, book, coins } = useBook();
   const { money, signed } = useMoney();
-  const book = computeBook(ledger);
   const top = book.holdings.slice(0, 3);
 
   return (
@@ -29,6 +28,7 @@ export default function PortfolioSnapshot() {
         {ledger.length > 0 ? (
           <div className={`num text-small ${book.pnl >= 0 ? "text-gain" : "text-loss"}`}>
             {signed(book.pnl)} ({formatPct(book.pnlPct)}) unrealized
+            {book.missingPrices && <span className="text-muted"> · loading prices</span>}
           </div>
         ) : (
           <div className="text-small text-muted">
@@ -42,7 +42,7 @@ export default function PortfolioSnapshot() {
           {top.map((h) => (
             <li key={h.coinId} className="flex flex-col gap-1">
               <div className="flex justify-between text-small">
-                <span className="font-medium">{getCoin(h.coinId)?.symbol}</span>
+                <span className="font-medium">{coins.map.get(h.coinId)?.symbol ?? h.coinId}</span>
                 <span className="num text-muted">{formatShare(h.weight)}</span>
               </div>
               <WeightBar pct={h.weight} className="w-full" />

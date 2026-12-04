@@ -10,7 +10,8 @@ export function CoinBadge({ symbol, size = "md" }: { symbol: string; size?: "md"
         size === "lg" ? "size-13 text-[13px]" : "size-8.5 text-[10px]"
       }`}
     >
-      {symbol}
+      {/* Some live tickers are long (FIGR_HELOC); the circle fits four characters */}
+      {symbol.length > 4 ? symbol.slice(0, 4) : symbol}
     </span>
   );
 }
@@ -84,6 +85,11 @@ export function Sparkline({
   trend: number;
   small?: boolean;
 }) {
+  const w = small ? 56 : 112;
+  const h = small ? 24 : 32;
+  // Not enough history yet: keep the space so rows don't shift
+  if (values.length < 2) return <span aria-hidden="true" className="flex-none" style={{ width: w, height: h }} />;
+
   const min = Math.min(...values);
   const max = Math.max(...values);
   const span = max - min || 1;
@@ -98,8 +104,8 @@ export function Sparkline({
 
   return (
     <svg
-      width={small ? 56 : 112}
-      height={small ? 24 : 32}
+      width={w}
+      height={h}
       viewBox="0 0 112 32"
       preserveAspectRatio="none"
       role="img"

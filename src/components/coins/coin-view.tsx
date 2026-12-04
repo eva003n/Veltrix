@@ -3,25 +3,62 @@
 import Link from "next/link";
 import { useEffect, useState } from "react";
 import type { Coin } from "@/lib/market";
-import { computeBook, useLedger, type Side } from "@/lib/portfolio";
+import { type Side } from "@/lib/portfolio";
+import { useBook } from "@/lib/use-book";
+import { useCoin } from "@/lib/queries";
 import { formatPct, formatQty, formatShare, trendClass } from "@/lib/format";
 import { useMoney } from "@/lib/use-money";
 import { toggleId, useWatchlist } from "@/lib/watchlist";
 import { CoinBadge, Row, StarButton } from "@/components/ui/bits";
 import Sheet from "@/components/ui/sheet";
+import PageSkeleton from "@/components/ui/page-skeleton";
+import { LiveStatus, LoadError, StaleBanner } from "@/components/ui/data-state";
 import PriceChart from "./price-chart";
 import TradeTicket from "./trade-ticket";
 
-/** Coin detail (DESIGN.md §7.2, mobile §8.3). */
-export default function CoinView({ coin }: { coin: Coin }) {
+/** Coin detail (DESIGN.md §7.2, mobile §8.3): live coin from CoinGecko by id. */
+export default function CoinView({ id }: { id: string }) {
+  const query = useCoin(id);
+
+  if (query.data === undefined) {
+    return query.error ? (
+      <LoadError error={query.error} onRetry={() => query.refetch()} title="Couldn’t load this coin" />
+    ) : (
+      <PageSkeleton />
+    );
+  }
+
+  if (query.data === null) {
+    return (
+      <div className="flex flex-col items-center gap-3 py-16 text-center">
+        <h1 className="m-0 text-heading">Coin not found</h1>
+        <p className="m-0 max-w-105 text-muted">
+          CoinGecko has no coin with the id <span className="num">“{id}”</span>.
+        </p>
+        <Link href="/" className="btn">
+          Browse markets
+        </Link>
+      </div>
+    );
+  }
+
+  return (
+    <CoinDetail
+      coin={query.data}
+      status={<LiveStatus updatedAt={query.dataUpdatedAt} error={query.error} />}
+      banner={<StaleBanner error={query.error} updatedAt={query.dataUpdatedAt} onRetry={() => query.refetch()} />}
+    />
+  );
+}
+
+function CoinDetail({ coin, status, banner }: { coin: Coin; status: React.ReactNode; banner: React.ReactNode }) {
   const { money, compact, signed } = useMoney();
   const [watch, setWatch] = useWatchlist();
-  const [ledger] = useLedger();
+  const { book } = useBook();
   const [sheetSide, setSheetSide] = useState<Side | null>(null);
   const [toast, setToast] = useState<string | null>(null);
 
   const pinned = watch.includes(coin.id);
-  const book = computeBook(ledger);
   const position = book.holdings.find((h) => h.coinId === coin.id);
   const fromAth = (coin.price / coin.ath - 1) * 100;
 
@@ -67,15 +104,19 @@ export default function CoinView({ coin }: { coin: Coin }) {
 
   return (
     <div className="flex flex-col gap-4 sm:gap-5">
-      <nav aria-label="Breadcrumb" className="hidden text-small text-muted sm:block">
-        <Link href="/" className="hover:text-text">
-          Markets
-        </Link>{" "}
-        <span aria-hidden="true">/</span>{" "}
-        <span aria-current="page" className="text-text">
-          {coin.name}
-        </span>
-      </nav>
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <nav aria-label="Breadcrumb" className="hidden text-small text-muted sm:block">
+          <Link href="/" className="hover:text-text">
+            Markets
+          </Link>{" "}
+          <span aria-hidden="true">/</span>{" "}
+          <span aria-current="page" className="text-text">
+            {coin.name}
+          </span>
+        </nav>
+        {status}
+      </div>
+      {banner}
 
       {/* Coin header */}
       <div className="flex flex-wrap items-end justify-between gap-4">
@@ -88,7 +129,7 @@ export default function CoinView({ coin }: { coin: Coin }) {
               <h1 className="m-0 text-kpi sm:text-coin-title">{coin.name}</h1>
               <span className="tag">{coin.symbol}</span>
               <span className="tag">Rank #{coin.rank}</span>
-              <span className="tag">{coin.category}</span>
+              {coin.category !== "Other" && <span className="tag">{coin.category}</span>}
             </div>
             <div className="mt-1.5 flex flex-wrap items-baseline gap-3">
               <span className="num text-title font-medium sm:text-hero">{money(coin.price)}</span>

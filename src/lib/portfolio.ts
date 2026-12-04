@@ -1,7 +1,7 @@
 "use client";
 
 import { createLocalStore } from "./local-store";
-import { START_CASH, getCoin } from "./market";
+import { START_CASH } from "./market";
 
 export type Side = "buy" | "sell";
 
@@ -64,7 +64,10 @@ export interface Holding {
   /** Total cost of the open quantity */
   cost: number;
   avgEntry: number;
+  /** Live price, or the average entry while the live price is loading */
   livePrice: number;
+  /** False while the live price is unknown */
+  priced: boolean;
   value: number;
   pnl: number;
   pnlPct: number;
@@ -80,15 +83,23 @@ export interface Book {
   pnlPct: number;
   /** False when a sell exceeds the quantity held or cash goes negative */
   valid: boolean;
+  /** True when a holding has no live price yet (valued at cost meanwhile) */
+  missingPrices: boolean;
 }
+
+/** Live USD price per coin id */
+export type PriceLookup = ReadonlyMap<string, { price: number }>;
+
+const NO_PRICES: PriceLookup = new Map();
 
 /**
  * Replays the ledger (DESIGN.md §7.3):
  * - average entry = cost of open quantity ÷ open quantity; sells reduce cost at the current average
  * - weight = holding value ÷ (holdings + cash)
  * - unrealized P&L % = live price ÷ average entry − 1
+ * Cash, quantities and `valid` don't depend on `prices`.
  */
-export function computeBook(entries: LedgerEntry[]): Book {
+export function computeBook(entries: LedgerEntry[], prices: PriceLookup = NO_PRICES): Book {
   const pos = new Map<string, { qty: number; cost: number }>();
   let cash = START_CASH;
   let valid = true;
@@ -110,14 +121,15 @@ export function computeBook(entries: LedgerEntry[]): Book {
   }
   if (cash < -1e-6) valid = false;
 
-  const open = [...pos.entries()].filter(([id, p]) => p.qty > 1e-9 && getCoin(id));
-  const invested = open.reduce((s, [id, p]) => s + p.qty * getCoin(id)!.price, 0);
+  const open = [...pos.entries()].filter(([, p]) => p.qty > 1e-9);
+  const priceOf = (id: string, p: { qty: number; cost: number }) => prices.get(id)?.price ?? p.cost / p.qty;
+  const invested = open.reduce((s, [id, p]) => s + p.qty * priceOf(id, p), 0);
   const cost = open.reduce((s, [, p]) => s + p.cost, 0);
   const total = invested + cash;
 
   const holdings: Holding[] = open
     .map(([coinId, p]) => {
-      const livePrice = getCoin(coinId)!.price;
+      const livePrice = priceOf(coinId, p);
       const avgEntry = p.cost / p.qty;
       const value = p.qty * livePrice;
       return {
@@ -126,6 +138,7 @@ export function computeBook(entries: LedgerEntry[]): Book {
         cost: p.cost,
         avgEntry,
         livePrice,
+        priced: prices.has(coinId),
         value,
         pnl: value - p.cost,
         pnlPct: (livePrice / avgEntry - 1) * 100,
@@ -142,6 +155,7 @@ export function computeBook(entries: LedgerEntry[]): Book {
     pnl: invested - cost,
     pnlPct: cost > 0 ? (invested / cost - 1) * 100 : 0,
     valid,
+    missingPrices: open.some(([id]) => !prices.has(id)),
   };
 }
 
